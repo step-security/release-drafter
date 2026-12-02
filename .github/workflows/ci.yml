@@ -5,9 +5,11 @@ on:
   push:
     branches:
       - main
+      - ci/**
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'manual' || 'code' }}
   cancel-in-progress: true
 
 permissions:
@@ -53,7 +55,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
 
@@ -91,7 +93,9 @@ jobs:
       # Save right after installing, before later steps write tool caches into
       # node_modules. CI and forge conformance share both caches.
       - name: Save npm download cache
-        if: steps.node-modules.outputs.cache-hit != 'true' && steps.npm-download.outputs.cache-hit != 'true'
+        if: >-
+          steps.node-modules.outputs.cache-hit != 'true' &&
+          steps.npm-download.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.npm-cache.outputs.dir }}

@@ -17,6 +17,8 @@
       "!logs",
       "!.licenses",
       "!src/tests/fixtures/config/config-with-yaml-exception.yml",
+      "!.github/workflows",
+      "!.pre-commit-config.yaml",
     ],
   },
   "formatter": {

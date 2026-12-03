@@ -116,3 +116,56 @@ jobs:
       - name: Check for clean working directory
         run: npm run check:clean
 
+  actionlint:
+    name: Action lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: raven-actions/actionlint@3a0bc2f0d3c9c35b3f71c47e5ea6e5ba97ef1ddc # v2
+
+  package-readiness:
+    name: Package readiness
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+
+      - run: npm ci
+
+      - run: npm run check:package-readiness
+
+  forge-conformance-scope:
+    name: Forge conformance scope
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    outputs:
+      head-ref: ${{ steps.scope.outputs.head-ref }}
+
+    steps:
+      - name: Determine conformance scope
+        id: scope
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: echo "head-ref=$HEAD_REF" >> "$GITHUB_OUTPUT"
+
+  forge-conformance:
+    name: Forge conformance
+    needs: forge-conformance-scope
+    if: needs.forge-conformance-scope.result != 'skipped'
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [gitea]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -17,6 +17,8 @@
       "!logs",
       "!.licenses",
       "!src/tests/fixtures/config/config-with-yaml-exception.yml",
+      "!.github/workflows",
+      "!.pre-commit-config.yaml",
     ],
   },
   "formatter": {
@@ -69,6 +71,11 @@
       "arrowParentheses": "always",
       "bracketSpacing": true,
       "bracketSameLine": false,
+    },
+  },
+  "yaml": {
+    "formatter": {
+      "quoteStyle": "single",
     },
   },
   "overrides": [

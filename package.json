@@ -1,7 +1,7 @@
 {
   "name": "@step-security/root",
   "description": "Private workspace coordinator for Release Drafter.",
-  "version": "7.10.0",
+  "version": "7.11.0",
   "author": "step-security",
   "publisher": "step-security",
   "type": "module",
@@ -22,7 +22,7 @@
   ],
   "engines": {
     "node": ">=24",
-    "npm": ">=11"
+    "npm": ">=12.0.1"
   },
   "imports": {
     "#gh-actions/*": "./packages/gh-actions/src/*",
@@ -69,27 +69,27 @@
     "@release-drafter/gh-actions": "*",
     "@release-drafter/github-adapter": "*",
     "axios": "^1.20.0",
-    "graphql": "^17.0.2",
+    "graphql": "^17.1.0",
     "release-drafter": "*",
     "yaml": "^2.9.1",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
-    "@graphql-codegen/cli": "^7.4.3",
-    "@graphql-codegen/typed-document-node": "^7.1.1",
-    "@graphql-codegen/typescript": "^6.1.0",
-    "@graphql-codegen/typescript-operations": "^6.1.9",
-    "@types/node": "^24.19.0",
-    "@vitest/coverage-v8": "^5.0.3",
-    "knip": "6.39.0",
-    "nock": "^14.0.17",
-    "prettier": "^3.9.9",
-    "rolldown-plugin-dts": "^0.28.6",
-    "testcontainers": "12.2.0",
+    "@biomejs/biome": "2.6.6",
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/typed-document-node": "^8.0.0",
+    "@graphql-codegen/typescript": "^7.0.0",
+    "@graphql-codegen/typescript-operations": "^7.0.0",
+    "@types/node": "^24.19.2",
+    "@vitest/coverage-v8": "^5.1.0",
+    "knip": "6.44.2",
+    "nock": "^15.0.6",
+    "prettier": "^3.9.10",
+    "rolldown-plugin-dts": "^0.30.0",
+    "testcontainers": "12.2.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.1",
-    "vitest": "^5.0.3"
+    "vite": "^8.3.6",
+    "vitest": "^5.1.0"
   },
   "workspaces": [
     "packages/*"

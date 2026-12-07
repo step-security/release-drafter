@@ -5,8 +5,8 @@
   "action_type": "node",
   "upstream": {
     "repository": "release-drafter/release-drafter",
-    "synced_tag": "v7.10.0",
-    "synced_commit": "978bb0b30c5ee8cdd332ced253758157150d43f0",
+    "synced_tag": "v7.11.0",
+    "synced_commit": "d1a19e60e81a7e650d00a7de9277f87e439117ea",
     "archived": false
   },
   "build": {

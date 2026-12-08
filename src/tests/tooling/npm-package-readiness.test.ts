@@ -1,10 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parse as parseYaml } from 'yaml'
 import {
   hasPublishAutoCorrectionWarning,
   packArguments,
   publishArguments,
   sanitizedNpmEnvironment,
 } from '#src/scripts/check-package-readiness.ts'
+
+const repositoryRoot = resolve(import.meta.dirname, '../../..')
 
 describe('npm package readiness', () => {
   it('uses the packed tarball for an offline publication dry run', () => {
@@ -90,5 +95,17 @@ describe('npm package readiness', () => {
     ]) {
       expect(environment[name]).toBeUndefined()
     }
+  })
+
+  it('runs package readiness without publishing credentials', () => {
+    const contents = readFileSync(
+      join(repositoryRoot, '.github/workflows/ci.yml'),
+      'utf8',
+    )
+    const workflow = parseYaml(contents)
+    expect(workflow.permissions).toEqual({ contents: 'read' })
+    expect(JSON.stringify(workflow.jobs['package-readiness'])).not.toMatch(
+      /id-token|registry-url|NODE_AUTH_TOKEN|NPM_TOKEN|secrets\.|cache:/u,
+    )
   })
 })

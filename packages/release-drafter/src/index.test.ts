@@ -1,7 +1,16 @@
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
+import { requestUrl } from '../../../src/tests/fetch.ts'
+import {
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from 'vite-plus/test'
 
 const { coreDraftRelease } = vi.hoisted(() => ({
-  coreDraftRelease: vi.fn(),
+  coreDraftRelease:
+    vi.fn<typeof import('@release-drafter/core').draftRelease>(),
 }))
 
 vi.mock('@release-drafter/core', async (importOriginal) => ({
@@ -39,7 +48,8 @@ const repository = {
 }
 
 const config = {
-  'change-template': '* $TITLE',
+  'include-commits': false,
+  'change-template': '* $CHANGE_TITLE',
   'change-author-template': '$AUTHOR_MENTION',
   'change-authors-separator': ', ',
   'no-changes-template': '* No changes',
@@ -48,7 +58,7 @@ const config = {
   'new-contributor-template': '* $AUTHOR_MENTION',
   'no-new-contributor-template': '* No new contributors',
   'no-contributors-template': 'No contributors',
-  'sort-by': 'merged_at',
+  'sort-by': 'date',
   'sort-direction': 'descending',
   'filter-by-commitish': false,
   'pull-request-limit': 5,
@@ -74,15 +84,25 @@ const payload: ReleasePayload = {
 
 const adapter: ForgeAdapter = {
   capabilities: { draftReleases: true },
-  listReleases: vi.fn().mockResolvedValue([]),
-  findChanges: vi.fn().mockResolvedValue({
-    commits: [],
-    pullRequests: [],
-    newContributorLogins: new Set<string>(),
-  }),
-  resolveCommitish: vi.fn().mockResolvedValue('main'),
-  createRelease: vi.fn().mockResolvedValue({ id: 1, tagName: 'v1.0.0' }),
-  updateRelease: vi.fn().mockResolvedValue({ id: 1, tagName: 'v1.0.0' }),
+  listReleases: vi
+    .fn<import('@release-drafter/core').ForgeAdapter['listReleases']>()
+    .mockResolvedValue([]),
+  findChanges: vi
+    .fn<import('@release-drafter/core').ForgeAdapter['findChanges']>()
+    .mockResolvedValue({
+      commits: [],
+      pullRequests: [],
+      newContributorLogins: new Set<string>(),
+    }),
+  resolveCommitish: vi
+    .fn<import('@release-drafter/core').ForgeAdapter['resolveCommitish']>()
+    .mockResolvedValue('main'),
+  createRelease: vi
+    .fn<import('@release-drafter/core').ForgeAdapter['createRelease']>()
+    .mockResolvedValue({ id: 1, tagName: 'v1.0.0' }),
+  updateRelease: vi
+    .fn<import('@release-drafter/core').ForgeAdapter['updateRelease']>()
+    .mockResolvedValue({ id: 1, tagName: 'v1.0.0' }),
 }
 
 const options: DraftReleaseOptions = {
@@ -129,10 +149,10 @@ describe('draftRelease', () => {
 
   it('passes an injected logger through unchanged', async () => {
     const logger: Logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warning: vi.fn(),
-      error: vi.fn(),
+      debug: vi.fn<(message: string) => void>(),
+      info: vi.fn<(message: string) => void>(),
+      warning: vi.fn<(error: string | Error) => void>(),
+      error: vi.fn<(error: string | Error) => void>(),
     }
 
     await draftRelease({ ...options, logger })
@@ -179,7 +199,10 @@ describe('createForgeAdapter', () => {
       token: 'token',
       limits: { retries: 0, maxAssociatedMergeRequests: 4 },
     } satisfies GitLabForgeAdapterOptions
-    void [github, gitea, forgejo, gitlab]
+    expectTypeOf(github).toExtend<CreateForgeAdapterOptions>()
+    expectTypeOf(gitea).toExtend<CreateForgeAdapterOptions>()
+    expectTypeOf(forgejo).toExtend<CreateForgeAdapterOptions>()
+    expectTypeOf(gitlab).toExtend<CreateForgeAdapterOptions>()
 
     // @ts-expect-error GitHub has no structural REST or GitLab limits.
     createForgeAdapter({ forge: 'github', token: 'token', limits: {} })
@@ -218,7 +241,7 @@ describe('createForgeAdapter', () => {
     'wires the default $forge endpoint and authentication',
     async ({ forge, draftReleases, url, header, authorization }) => {
       const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-        expect(String(input)).toBe(url)
+        expect(requestUrl(input)).toBe(url)
         expect(new Headers(init?.headers).get(header)).toBe(authorization)
         return new Response('[]', {
           status: 200,
@@ -255,7 +278,7 @@ describe('createForgeAdapter', () => {
       const created = createForgeAdapter({
         forge,
         token: 'facade-token',
-        fetch: vi.fn(),
+        fetch: vi.fn<typeof globalThis.fetch>(),
       })
 
       await expect(

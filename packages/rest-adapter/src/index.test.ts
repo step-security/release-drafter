@@ -1,9 +1,10 @@
+import { requestUrl, requestBody } from '../../../src/tests/fetch.ts'
 import type {
   FindChangesRequest,
   Logger,
   Repository,
 } from '@release-drafter/core'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { mapConcurrent, RequestBudget } from './client.ts'
 import {
   createGiteaCompatibleRestProfile,
@@ -54,7 +55,17 @@ const json = (
 
 const commit = (sha: string, date: string, login?: string) => ({
   sha,
-  ...(login ? { author: { login } } : {}),
+  html_url: `https://forge.example/octo/project/commit/${sha}`,
+  ...(login
+    ? {
+        author: {
+          login,
+          html_url: `https://forge.example/${login}`,
+          avatar_url: `https://forge.example/${login}.png`,
+          type: 'User',
+        },
+      }
+    : {}),
   commit: {
     message: `commit ${sha}`,
     author: { name: `Git ${sha}`, email: `${sha}@example.com`, date },
@@ -102,7 +113,7 @@ const routeFetch = (
   route: (url: URL, init: RequestInit) => Response | Promise<Response>,
 ) =>
   vi.fn<typeof fetch>(async (input, init = {}) =>
-    route(new URL(String(input)), init),
+    route(new URL(requestUrl(input)), init),
   )
 
 const createAdapter = (
@@ -207,13 +218,15 @@ describe('REST response fallbacks', () => {
     )
 
     const result = await createAdapter(fetch).findChanges(request())
-    expect(result.commits).toEqual([
-      { id: 'a', oid: 'a', author: { login: 'alias' } },
-      { id: 'b', oid: 'b' },
-      { id: 'e', oid: 'e', author: { name: 'Person' } },
-      { id: 'c', oid: 'c', committedAt: '2026-01-01' },
-      { id: 'd', oid: 'd', committedAt: '2026-01-02' },
-    ])
+    expect(result.commits).toEqual(
+      [
+        { id: 'a', oid: 'a', author: { login: 'alias' } },
+        { id: 'b', oid: 'b' },
+        { id: 'd', oid: 'd', authoredAt: '2026-01-02' },
+        { id: 'e', oid: 'e', author: { name: 'Person' } },
+        { id: 'c', oid: 'c', committedAt: '2026-01-01' },
+      ].map((commit) => ({ ...commit, associationStatus: 'unassociated' })),
+    )
   })
 
   it.each([
@@ -292,14 +305,14 @@ describe('REST response fallbacks', () => {
       })),
     )
     expect(result.commits.slice(2).map((item) => item.authors)).toEqual([
-      [],
-      [],
+      undefined,
+      undefined,
     ])
     expect(result.newContributorLogins).toEqual(new Set())
     expect(fetch).toHaveBeenCalledTimes(5)
   })
 
-  it('honors field selection and coalesces identical commit and pull authors', async () => {
+  it('honors field selection and keeps commit and pull author metadata separate', async () => {
     const fetch = routeFetch((url) =>
       url.pathname.includes('/compare/')
         ? json({
@@ -333,7 +346,11 @@ describe('REST response fallbacks', () => {
       labels: ['feature', 'fix'],
       author: { login: 'same', type: 'Bot' },
     })
-    expect(result.commits[0]?.authors).toEqual([{ login: 'same', type: 'Bot' }])
+    expect(result.commits[0]?.authors).toBeUndefined()
+    expect(result.commits[0]?.author).toMatchObject({
+      login: 'same',
+      type: 'User',
+    })
   })
 
   it('preserves bot metadata for a commit author distinct from the human PR author', async () => {
@@ -351,12 +368,18 @@ describe('REST response fallbacks', () => {
         : json(pull(1, { user: { login: 'alice', type: 'User' } })),
     )
     const result = await createAdapter(fetch).findChanges(request())
-    const botAuthor = { name: 'Git a', login: 'automation', type: 'Bot' }
+    const botAuthor = {
+      name: 'Git a',
+      email: 'a@example.com',
+      login: 'automation',
+      type: 'Bot',
+    }
     expect(result.commits[0]?.author).toEqual(botAuthor)
-    expect(result.commits[0]?.authors).toEqual([
-      { login: 'alice', type: 'User' },
-      botAuthor,
-    ])
+    expect(result.commits[0]?.authors).toBeUndefined()
+    expect(result.pullRequests[0]?.author).toMatchObject({
+      login: 'alice',
+      type: 'User',
+    })
   })
 
   it('ignores unusable file records when no file count was advertised', async () => {
@@ -381,7 +404,6 @@ describe('REST response fallbacks', () => {
           total_commits: 3,
         })
       if (url.pathname.endsWith('/pulls')) {
-        expect(url.searchParams.get('poster')).toBe('same')
         return json([
           null,
           {},
@@ -401,6 +423,14 @@ describe('REST response fallbacks', () => {
     )
     expect(result.newContributorLogins).toEqual(new Set(['same']))
     expect(fetch).toHaveBeenCalledTimes(5)
+
+    const verifiedRequests1 = fetch.mock.calls
+      .map(([input]) => new URL(requestUrl(input)))
+      .filter((url) => url.pathname.endsWith('/pulls'))
+    expect(verifiedRequests1).not.toHaveLength(0)
+    for (const url of verifiedRequests1) {
+      expect(url.searchParams.get('poster')).toBe('same')
+    }
   })
 
   it('retains minimal release data and alternate release URLs', async () => {
@@ -476,11 +506,16 @@ describe('REST response fallbacks', () => {
     'refs/pull/1/merge',
     'refs/tags/v1',
   ])('falls back for malformed refs or missing SHAs: %s', async (commitish) => {
-    const warning = vi.fn()
+    const warning = vi.fn<(message: string | Error) => void>()
     const fetch = routeFetch(() => json({}))
     await expect(
       createAdapter(fetch, {
-        logger: { debug: vi.fn(), info: vi.fn(), warning, error: vi.fn() },
+        logger: {
+          debug: vi.fn<(message: string) => void>(),
+          info: vi.fn<(message: string) => void>(),
+          warning,
+          error: vi.fn<(error: string | Error) => void>(),
+        },
       }).resolveCommitish({ repository, commitish }),
     ).resolves.toBe('')
     expect(warning).toHaveBeenCalledOnce()
@@ -502,7 +537,7 @@ describe('REST response fallbacks', () => {
     'preserves release tag and optional existing name: %s',
     async (name) => {
       const fetch = routeFetch((_url, init) => {
-        expect(JSON.parse(String(init.body))).toEqual({
+        expect(JSON.parse(requestBody(init))).toEqual({
           body: 'Updated',
           draft: false,
           prerelease: false,
@@ -535,6 +570,7 @@ describe('GitHub-compatible REST mechanics', () => {
 
     expect({
       commitPull: endpoints.commitPull(repository, 'a/b'),
+      commits: endpoints.commits(repository),
       pullFiles: endpoints.pullFiles(repository, 7),
       pulls: endpoints.pulls(repository),
       gitCommit: endpoints.gitCommit(repository, 'refs/tags/v1'),
@@ -543,6 +579,7 @@ describe('GitHub-compatible REST mechanics', () => {
       release: endpoints.release(repository, 9),
     }).toEqual({
       commitPull: '/repos/octo/project/commits/a%2Fb/pull',
+      commits: '/repos/octo/project/commits',
       pullFiles: '/repos/octo/project/pulls/7/files',
       pulls: '/repos/octo/project/pulls',
       gitCommit: '/repos/octo/project/git/commits/refs%2Ftags%2Fv1',
@@ -644,7 +681,7 @@ describe('GitHub-compatible REST mechanics', () => {
       if (url.pathname.includes('/compare/')) {
         return json({ total_commits: commits.length, commits })
       }
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
 
     await expect(
@@ -660,7 +697,6 @@ describe('GitHub-compatible REST mechanics', () => {
         'token secret-token',
       )
       if (url.pathname.includes('/compare/')) {
-        expect(url.pathname).toContain('v1...main')
         return json({
           total_commits: 1,
           commits: [commit('a', '2026-01-01T00:00:00Z')],
@@ -672,11 +708,20 @@ describe('GitHub-compatible REST mechanics', () => {
       apiUrl: 'https://api.example/custom',
     }).findChanges(request())
     expect(result.commits).toHaveLength(1)
+    expect(result.commits[0]?.associationStatus).toBe('unassociated')
     expect(result.pullRequests).toEqual([])
-    expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([
+    expect(fetch.mock.calls.map(([input]) => requestUrl(input))).toEqual([
       'https://api.example/custom/repos/octo/project/compare/v1...main',
       'https://api.example/custom/repos/octo/project/commits/a/pull',
     ])
+
+    const verifiedRequests2 = fetch.mock.calls
+      .map(([input]) => new URL(requestUrl(input)))
+      .filter((url) => url.pathname.includes('/compare/'))
+    expect(verifiedRequests2).not.toHaveLength(0)
+    for (const url of verifiedRequests2) {
+      expect(url.pathname).toContain('v1...main')
+    }
   })
 
   it('normalizes independently of comparison response ordering and deduplicates PRs by repository and number', async () => {
@@ -717,6 +762,14 @@ describe('GitHub-compatible REST mechanics', () => {
     expect(result.commits[1]?.associatedPullRequests).toEqual([
       { number: 2, baseRepository: 'octo/project' },
     ])
+    expect(result.commits[0]).toMatchObject({
+      url: 'https://forge.example/octo/project/commit/a',
+      authoredAt: '2026-01-01T00:00:00Z',
+      committedAt: '2026-01-01T00:00:00Z',
+      associationStatus: 'associated',
+      author: { name: 'Git a', email: 'a@example.com' },
+    })
+    expect(result.commits[0]?.authors).toBeUndefined()
   })
 
   it.each([
@@ -774,7 +827,7 @@ describe('GitHub-compatible REST mechanics', () => {
           ],
         })
       }
-      throw new Error(`Commit lookup should not have started: ${url}`)
+      throw new Error(`Commit lookup should not have started: ${url.href}`)
     })
     await expect(
       createAdapter(fetch, {
@@ -839,7 +892,7 @@ describe('GitHub-compatible REST mechanics', () => {
             )
           : json([{ filename: 'c.ts' }], {}, { 'x-total-count': '3' })
       }
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
     const result = await createAdapter(fetch, {
       limits: { pageSize: 2 },
@@ -865,7 +918,7 @@ describe('GitHub-compatible REST mechanics', () => {
       if (url.pathname.endsWith('/pulls/1/files')) {
         return json([{ filename: 'only.ts' }])
       }
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
     await expect(
       createAdapter(fetch).findChanges(request({ includeChangedFiles: true })),
@@ -883,7 +936,7 @@ describe('GitHub-compatible REST mechanics', () => {
       if (url.pathname.endsWith('/commits/a/pull')) {
         return json(pull(1, { changed_files: 2 }))
       }
-      throw new Error(`File pagination should not have started: ${url}`)
+      throw new Error(`File pagination should not have started: ${url.href}`)
     })
     await expect(
       createAdapter(advertisedFetch, {
@@ -905,7 +958,7 @@ describe('GitHub-compatible REST mechanics', () => {
       if (url.pathname.endsWith('/pulls/1/files')) {
         return json([{ filename: 'one.ts' }, { filename: 'two.ts' }])
       }
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
     await expect(
       createAdapter(itemFetch, { limits: { maxChangedFiles: 1 } }).findChanges(
@@ -971,7 +1024,7 @@ describe('GitHub-compatible REST mechanics', () => {
         return json({ sha: 'commit-sha' })
       if (url.pathname.endsWith('/git/commits/annotated'))
         return json({ sha: 'peeled-sha' })
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
     const adapter = createAdapter(fetch)
     await expect(
@@ -1037,7 +1090,7 @@ describe('GitHub-compatible REST mechanics', () => {
           merge_commit_sha: 'merge-sha',
         })
       }
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
     const adapter = createAdapter(fetch)
     const changes = await adapter.findChanges(request())
@@ -1055,7 +1108,7 @@ describe('GitHub-compatible REST mechanics', () => {
     const bodies: unknown[] = []
     const fetch = routeFetch(async (_url, init) => {
       methods.push(init.method ?? 'GET')
-      if (init.body) bodies.push(JSON.parse(String(init.body)))
+      if (init.body) bodies.push(JSON.parse(requestBody(init)))
       if ((init.method ?? 'GET') === 'GET') {
         return json([
           {
@@ -1156,10 +1209,10 @@ describe('GitHub-compatible REST mechanics', () => {
 
   it('prefers PR login identity, never invents an email user, and labels new only with bounded proof', async () => {
     const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warning: vi.fn(),
-      error: vi.fn(),
+      debug: vi.fn<(message: string) => void>(),
+      info: vi.fn<(message: string) => void>(),
+      warning: vi.fn<(error: string | Error) => void>(),
+      error: vi.fn<(error: string | Error) => void>(),
     } satisfies Logger
     let bounded = false
     const fetch = routeFetch((url) => {
@@ -1179,8 +1232,6 @@ describe('GitHub-compatible REST mechanics', () => {
         )
       }
       if (url.pathname.endsWith('/pulls')) {
-        expect(url.searchParams.get('poster')).toBe('pr-user')
-        expect(url.searchParams.get('limit')).toBe('2')
         return bounded
           ? json([pull(1)], {}, { 'x-total-count': '100' })
           : json([
@@ -1190,15 +1241,18 @@ describe('GitHub-compatible REST mechanics', () => {
               }),
             ])
       }
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
     const adapter = createAdapter(fetch, { logger })
     const proven = await adapter.findChanges(
       request({ includeNewContributors: true, historyLimit: 2 }),
     )
     expect(proven.newContributorLogins).toEqual(new Set(['pr-user']))
-    expect(proven.commits[0]?.authors?.[0]?.login).toBe('pr-user')
-    expect(JSON.stringify(proven)).not.toContain('@example.com')
+    expect(proven.commits[0]?.authors).toBeUndefined()
+    expect(proven.commits[0]?.author).toEqual({
+      name: 'Git a',
+      email: 'a@example.com',
+    })
 
     bounded = true
     const uncertain = await adapter.findChanges(
@@ -1208,6 +1262,15 @@ describe('GitHub-compatible REST mechanics', () => {
     expect(logger.warning).toHaveBeenCalledWith(
       expect.stringContaining('will not be labeled new'),
     )
+
+    const verifiedRequests3 = fetch.mock.calls
+      .map(([input]) => new URL(requestUrl(input)))
+      .filter((url) => url.pathname.endsWith('/pulls'))
+    expect(verifiedRequests3).not.toHaveLength(0)
+    for (const url of verifiedRequests3) {
+      expect(url.searchParams.get('poster')).toBe('pr-user')
+      expect(url.searchParams.get('limit')).toBe('2')
+    }
   })
 
   it('uses historyLimit as the requested window while searching later pages', async () => {
@@ -1229,7 +1292,6 @@ describe('GitHub-compatible REST mechanics', () => {
         )
       }
       if (url.pathname.endsWith('/pulls')) {
-        expect(url.searchParams.get('limit')).toBe('2')
         const page = Number(url.searchParams.get('page'))
         historyPages.push(page)
         return page === 1
@@ -1258,13 +1320,63 @@ describe('GitHub-compatible REST mechanics', () => {
               { 'x-total-count': '3' },
             )
       }
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
     const result = await createAdapter(fetch).findChanges(
       request({ includeNewContributors: true, historyLimit: 2 }),
     )
     expect(result.newContributorLogins).toEqual(new Set())
     expect(historyPages).toEqual([1, 2])
+
+    const verifiedRequests4 = fetch.mock.calls
+      .map(([input]) => new URL(requestUrl(input)))
+      .filter((url) => url.pathname.endsWith('/pulls'))
+    expect(verifiedRequests4).not.toHaveLength(0)
+    for (const url of verifiedRequests4) {
+      expect(url.searchParams.get('limit')).toBe('2')
+    }
+  })
+
+  it('finds direct commit authors with no history before the comparison base', async () => {
+    const fetch = routeFetch((url) => {
+      if (url.pathname.includes('/compare/')) {
+        return json({
+          total_commits: 1,
+          commits: [commit('direct', '2026-01-02T00:00:00Z', 'new-user')],
+        })
+      }
+      if (url.pathname.endsWith('/commits/direct/pull')) {
+        return json({ message: 'not found' }, { status: 404 })
+      }
+      if (url.pathname.endsWith('/commits')) {
+        return json([], {}, { 'x-total-count': '0' })
+      }
+      if (url.pathname.endsWith('/pulls')) {
+        return json([], {}, { 'x-total-count': '0' })
+      }
+      throw new Error(`Unexpected ${url.href}`)
+    })
+
+    const result = await createAdapter(fetch).findChanges(
+      request({ includeCommits: true, includeNewContributors: true }),
+    )
+
+    expect(result.newCommitContributors).toEqual([
+      expect.objectContaining({ login: 'new-user' }),
+    ])
+    const requests = fetch.mock.calls.map(
+      ([input]) => new URL(requestUrl(input)),
+    )
+    expect(
+      requests
+        .filter((url) => url.pathname.endsWith('/commits'))
+        .map((url) => url.searchParams.get('sha')),
+    ).toEqual(['v1'])
+    expect(
+      requests
+        .filter((url) => url.pathname.endsWith('/pulls'))
+        .map((url) => url.searchParams.get('poster')),
+    ).toEqual(['new-user'])
   })
 })
 

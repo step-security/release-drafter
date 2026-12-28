@@ -920,7 +920,7 @@ describe('GitHubAdapter', () => {
     expect(result.commits[0]).toMatchObject({
       associationStatus: 'associated',
       associatedPullRequests: [
-        { number: 1, baseRepository: 'release-drafter/release-drafter' },
+        { number: 1, baseRepository: 'step-security/release-drafter' },
       ],
     })
     expect(octokit.graphql).toHaveBeenNthCalledWith(
@@ -945,7 +945,7 @@ describe('GitHubAdapter', () => {
     expect(result.commits[1]).toMatchObject({
       associationStatus: 'associated',
       associatedPullRequests: [
-        { number: 1, baseRepository: 'release-drafter/release-drafter' },
+        { number: 1, baseRepository: 'step-security/release-drafter' },
       ],
     })
     expect(sleep).toHaveBeenNthCalledWith(1, 15_000)
@@ -1153,7 +1153,7 @@ describe('GitHubAdapter', () => {
     expect(result.commits[0]).toMatchObject({
       associationStatus: 'associated',
       associatedPullRequests: [
-        { number: 1, baseRepository: 'release-drafter/release-drafter' },
+        { number: 1, baseRepository: 'step-security/release-drafter' },
       ],
     })
     // The direct commit stays unresolved while GitHub returns contradictory data.

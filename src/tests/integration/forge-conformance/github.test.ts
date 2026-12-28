@@ -109,50 +109,6 @@ const graphqlImplementation = async (
         },
       },
     }
-<<<<<<< a5314371d3570559e697fd711dfee0795923467b
-    if (variables.headRef === 'refs/tags/v1.1.0^{commit}') {
-      return {
-        repository: {
-          object: {
-            __typename: 'Commit',
-            history: {
-              pageInfo: { hasNextPage: false, endCursor: null },
-              nodes: [
-                {
-                  id: 'commit-node',
-                  oid: 'merge-oid',
-                  committedDate: '2026-08-04T00:00:00Z',
-                  message: 'Merge pull request #7',
-                  author: {
-                    name: 'Octo Cat',
-                    user: { login: 'octocat' },
-                  },
-                  associatedPullRequests: {
-                    nodes: [
-                      {
-                        number: 7,
-                        title: 'Exercise shared conformance',
-                        body: 'Shared contract coverage for GitHub.',
-                        url: 'https://github.com/step-security/release-drafter/pull/7',
-                        mergedAt: '2026-08-04T00:00:00Z',
-                        baseRefName: 'main',
-                        headRefName: 'feature/conformance',
-                        baseRepository: {
-                          nameWithOwner: 'step-security/release-drafter',
-                        },
-                        isCrossRepository: false,
-                        author: {
-                          __typename: 'User',
-                          login: 'octocat',
-                          url: 'https://github.com/octocat',
-                        },
-                        labels: { nodes: [{ name: 'feature' }] },
-                        merged: true,
-                        mergeCommit: { oid: 'merge-oid' },
-                      },
-                    ],
-                  },
-=======
   }
   if (variables.headRef === 'refs/tags/v1.1.0^{commit}') {
     return {
@@ -170,7 +126,6 @@ const graphqlImplementation = async (
                 author: {
                   name: 'Octo Cat',
                   user: { login: 'octocat' },
->>>>>>> 33b8164c8d0aa8e192ad468cffa5367037042875
                 },
                 associatedPullRequests: {
                   nodes: [
@@ -178,12 +133,12 @@ const graphqlImplementation = async (
                       number: 7,
                       title: 'Exercise shared conformance',
                       body: 'Shared contract coverage for GitHub.',
-                      url: 'https://github.com/release-drafter/release-drafter/pull/7',
+                      url: 'https://github.com/step-security/release-drafter/pull/7',
                       mergedAt: '2026-08-04T00:00:00Z',
                       baseRefName: 'main',
                       headRefName: 'feature/conformance',
                       baseRepository: {
-                        nameWithOwner: 'release-drafter/release-drafter',
+                        nameWithOwner: 'step-security/release-drafter',
                       },
                       isCrossRepository: false,
                       author: {

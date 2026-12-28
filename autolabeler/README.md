@@ -8,7 +8,7 @@ repository root to run the Drafter action.
 ```yaml
 steps:
   # Runs Autolabeler.
-  - uses: release-drafter/release-drafter/autolabeler@v8
+  - uses: step-security/release-drafter/autolabeler@v8
   # Runs Drafter.
-  - uses: step-security/release-drafter@v7
+  - uses: step-security/release-drafter@v8
 ```

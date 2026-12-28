@@ -34,7 +34,7 @@ jobs:
   update_release_draft:
     runs-on: ubuntu-slim
     steps:
-      - uses: step-security/release-drafter@v7
+      - uses: step-security/release-drafter@v8
         with:
           # This default loads .github/release-drafter.yml.
           config-name: release-drafter.yml
@@ -805,7 +805,7 @@ jobs:
     runs-on: ubuntu-slim
     steps:
       # Runs Autolabeler.
-      - uses: release-drafter/release-drafter/autolabeler@v8
+      - uses: step-security/release-drafter/autolabeler@v8
 ```
 
 The available matchers are `files` for glob patterns and `branch`, `title`, and
@@ -902,14 +902,14 @@ jobs:
   update_full_release_draft:
     runs-on: ubuntu-slim
     steps:
-      - uses: step-security/release-drafter@v7
+      - uses: step-security/release-drafter@v8
         with:
           prerelease: false # the default
           # Add the remaining configuration here.
   update_prerelease_draft:
     runs-on: ubuntu-slim
     steps:
-      - uses: step-security/release-drafter@v7
+      - uses: step-security/release-drafter@v8
         with:
           prerelease: true
           # Use a Semantic Versioning identifier such as alpha, beta, or rc.
@@ -1011,7 +1011,7 @@ Use it to select later workflow steps, for example deploying a service when one
 of the included pull requests matches a configured `api/user` label condition:
 
 ```yaml
-- uses: step-security/release-drafter@v7
+- uses: step-security/release-drafter@v8
   id: release
 - name: Deploy user service
   if: contains(fromJSON(steps.release.outputs.labels), 'api/user')

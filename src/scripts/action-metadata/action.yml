@@ -1,6 +1,6 @@
 name: 'Release Drafter'
 description: 'Draft release notes when pull requests merge into a branch.'
-author: release-drafter
+author: step-security
 branding:
   icon: edit-2
   color: orange

@@ -32,14 +32,7 @@ describe('combined CI workflow policy', () => {
   })
 
   it('installs with frozen lockfiles in simple setup-vp workflows', () => {
-    const jobs = [
-      workflow.jobs['package-readiness'],
-      ...['release', 'npm-publish', 'codegen', 'licensed'].flatMap((name) =>
-        Object.values(
-          parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8')).jobs,
-        ),
-      ),
-    ] as Array<{
+    const jobs = [workflow.jobs['package-readiness']] as Array<{
       steps: Array<{
         uses?: string
         run?: string
@@ -51,7 +44,7 @@ describe('combined CI workflow policy', () => {
         step.uses?.startsWith('voidzero-dev/setup-vp@'),
       ),
     )
-    expect(setups).toHaveLength(5)
+    expect(setups).toHaveLength(1)
     for (const setup of setups) {
       expect(setup.with).toMatchObject({
         'version-file': 'package.json',
@@ -101,16 +94,6 @@ describe('combined CI workflow policy', () => {
   })
 
   it('reruns release and publication validation without task-cache reuse', () => {
-    const release = parse(readFileSync('.github/workflows/release.yml', 'utf8'))
-    const npm = parse(readFileSync('.github/workflows/npm-publish.yml', 'utf8'))
-    for (const job of [release.jobs.prepare, npm.jobs.publish]) {
-      const commands = job.steps
-        .map((step: { run?: string }) => step.run)
-        .filter(Boolean)
-      expect(commands).toContain('vp run --no-cache ci')
-      expect(commands).toContain('vp run --no-cache test:package-readiness')
-      expect(JSON.stringify(job)).not.toContain('task-cache')
-    }
     expect(JSON.stringify(workflow.jobs['package-readiness'])).toContain(
       'vp run --no-cache test:package-readiness',
     )

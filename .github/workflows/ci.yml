@@ -129,6 +129,13 @@ jobs:
       - name: Check for clean working directory
         run: vp run check:clean
 
+      - name: Save Vite Task cache
+        if: success()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
+
   actionlint:
     name: actionlint
     runs-on: ubuntu-26.04

@@ -94,8 +94,8 @@ describe('drafter e2e', () => {
         await runDrafter()
 
         const body = JSON.stringify(mocks.postReleaseBody.mock.lastCall)
-        expect(body).toContain('* Commit 5 (`83041a4`) @TimonVS')
-        expect(body).toContain('## Contributors\\n\\n@TimonVS')
+        expect(body).toContain('* Commit 5 (`83041a4`) @step-security')
+        expect(body).toContain('## Contributors\\n\\n@step-security')
         expect(body).not.toContain('* No changes')
         expect(scope.isDone()).toBe(true)
         expect(gqlScope.pendingMocks().length).toBe(0)

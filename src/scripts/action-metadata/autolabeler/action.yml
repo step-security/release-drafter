@@ -1,6 +1,6 @@
 name: 'Release Drafter - Autolabeler'
 description: 'Apply pull request labels from the Autolabeler configuration.'
-author: release-drafter
+author: step-security
 branding:
   icon: edit-2
   color: orange

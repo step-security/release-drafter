@@ -32,11 +32,6 @@ export default defineConfig({
         command: "vp run --filter './packages/*' --fail-if-no-match build",
         cache: false,
       },
-      build: {
-        command: 'vp run build:workspaces',
-        dependsOn: ['build:actions'],
-        cache: false,
-      },
       'test:run': {
         command: 'vp test run',
         cache: {

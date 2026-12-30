@@ -42,6 +42,7 @@
     "lint:fix": "vp lint --fix",
     "check:package-readiness": "node src/scripts/check-package-readiness.ts",
     "ci": "vp run generate:action-metadata && vp check && vp run test:run && vp run generate:schemas && vp run build:actions && vp test run --config vitest.artifacts.config.ts && vp run check:workspaces",
+    "build": "vp run build:actions && vp run build:workspaces",
     "check:clean": "node src/scripts/check-clean.ts",
     "prepare": "vp config",
     "fix": "vp check --fix"

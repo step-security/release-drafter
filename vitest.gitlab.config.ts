@@ -1,5 +1,8 @@
-import { defaultClientConditions, defaultServerConditions } from 'vite'
-import { defineConfig } from 'vitest/config'
+import {
+  defaultClientConditions,
+  defaultServerConditions,
+  defineConfig,
+} from 'vite-plus'
 
 const WORKSPACE_SOURCE_CONDITION = 'release-drafter-source'
 
@@ -21,7 +24,6 @@ export default defineConfig({
     globalSetup: ['src/tests/integration/gitlab/gitlab-global-setup.ts'],
     coverage: { enabled: false },
     pool: 'forks',
-    minWorkers: 1,
     maxWorkers: 1,
     fileParallelism: false,
     sequence: { concurrent: false },

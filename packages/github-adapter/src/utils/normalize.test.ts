@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import type { GraphCommit, GraphPullRequest } from '../types/github.ts'
 import { normalizeCommit, normalizePullRequest } from './normalize.ts'
 
@@ -85,12 +85,12 @@ describe('incomplete GitHub GraphQL responses', () => {
     expect(result.author).toEqual({
       name: 'Person',
       login: undefined,
-      type: 'User',
+      type: undefined,
     })
     expect(result.authors).toEqual([
       null,
-      { name: 'Coauthor', login: undefined, type: 'User' },
-      { name: undefined, login: 'known', type: 'User' },
+      { name: 'Coauthor', login: undefined, type: undefined },
+      { name: undefined, login: 'known', type: undefined },
     ])
     expect(result.associatedPullRequests).toEqual([
       null,

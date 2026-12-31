@@ -1,5 +1,6 @@
+import { requestUrl, requestBody } from '../../../src/tests/fetch.ts'
 import type { FindChangesRequest, Repository } from '@release-drafter/core'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { GitLabAdapter } from './index.ts'
 
 const repository: Repository = {
@@ -35,7 +36,7 @@ const json = (
     headers: { 'content-type': 'application/json', ...headers },
   })
 const pathOf = (input: Parameters<typeof globalThis.fetch>[0]) => {
-  const url = new URL(String(input))
+  const url = new URL(requestUrl(input))
   return `${url.pathname}${url.search}`
 }
 const adapter = (
@@ -45,9 +46,13 @@ const adapter = (
 
 const commit = (id: string, date: string, name = 'Commit Person') => ({
   id,
+  title: `commit ${id}`,
   message: `commit ${id}`,
   author_name: name,
+  author_email: `${id}@example.com`,
+  authored_date: date,
   committed_date: date,
+  web_url: `https://gitlab.example/group/subgroup/project/-/commit/${id}`,
 })
 const mergeRequest = (
   iid: number,
@@ -77,7 +82,7 @@ const mergeRequest = (
 describe('GitLab response fallbacks', () => {
   it('rejects a list whose advertised total changes between pages', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const page = new URL(String(input)).searchParams.get('page')
+      const page = new URL(requestUrl(input)).searchParams.get('page')
       return json(
         [{ tag_name: `v${page}` }],
         {},
@@ -94,7 +99,8 @@ describe('GitLab response fallbacks', () => {
     'rejects an empty final page before the advertised total, with total header: %s',
     async (keepTotal) => {
       const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-        const first = new URL(String(input)).searchParams.get('page') === '1'
+        const first =
+          new URL(requestUrl(input)).searchParams.get('page') === '1'
         return json(
           first ? [{ tag_name: 'v1' }] : [],
           {},
@@ -133,7 +139,7 @@ describe('GitLab response fallbacks', () => {
 
   it('rejects an unadvertised list that grows beyond the item limit', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const page = new URL(String(input)).searchParams.get('page')
+      const page = new URL(requestUrl(input)).searchParams.get('page')
       return json(
         [{ tag_name: `v${page}` }],
         {},
@@ -182,7 +188,7 @@ describe('GitLab response fallbacks', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('orders undated commits and falls back to authored or created dates', async () => {
+  it('orders undated commits without substituting authored dates for committed dates', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
       pathOf(input).includes('/compare?')
         ? json({
@@ -196,12 +202,19 @@ describe('GitLab response fallbacks', () => {
         : json([]),
     )
     const result = await adapter(fetch).findChanges(request())
-    expect(result.commits).toEqual([
-      { id: 'a', oid: 'a' },
-      { id: 'b', oid: 'b' },
-      { id: 'c', oid: 'c', committedAt: '2026-01-01' },
-      { id: 'd', oid: 'd', committedAt: '2026-01-02' },
-    ])
+    expect(result.commits).toEqual(
+      [
+        { id: 'a', oid: 'a' },
+        { id: 'b', oid: 'b' },
+        { id: 'c', oid: 'c', authoredAt: '2026-01-01' },
+        { id: 'd', oid: 'd', committedAt: '2026-01-02' },
+      ].map((commit) => ({
+        ...commit,
+        url: `https://gitlab.example/group/subgroup/project/-/commit/${commit.oid}`,
+        associationStatus: 'unassociated',
+        associatedPullRequests: [],
+      })),
+    )
   })
 
   it('normalizes sparse merged requests and skips unrelated or unmerged requests', async () => {
@@ -244,7 +257,7 @@ describe('GitLab response fallbacks', () => {
         body: null,
       })),
     )
-    expect(result.commits[0]?.authors).toEqual([])
+    expect(result.commits[0]?.authors).toBeUndefined()
     expect(result.newContributorLogins).toEqual(new Set())
     expect(fetch).toHaveBeenCalledTimes(2)
   })
@@ -333,7 +346,7 @@ describe('GitLab response fallbacks', () => {
   it.each(['existing', 'unknown', 'failed'])(
     'keeps contributors conservative when first contribution is %s',
     async (state) => {
-      const warning = vi.fn()
+      const warning = vi.fn<(message: string | Error) => void>()
       const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
         const path = pathOf(input)
         if (path.includes('/compare?')) return json({ commits: [{ id: 'a' }] })
@@ -351,14 +364,19 @@ describe('GitLab response fallbacks', () => {
       const result = await new GitLabAdapter({
         token: 'gitlab-token',
         fetch,
-        logger: { debug: vi.fn(), info: vi.fn(), warning, error: vi.fn() },
+        logger: {
+          debug: vi.fn<(message: string) => void>(),
+          info: vi.fn<(message: string) => void>(),
+          warning,
+          error: vi.fn<(error: string | Error) => void>(),
+        },
       }).findChanges(request({ includeNewContributors: true }))
       expect(result.newContributorLogins).toEqual(new Set())
       expect(warning).toHaveBeenCalledTimes(state === 'existing' ? 0 : 1)
-      if (state !== 'existing')
-        expect(warning).toHaveBeenCalledWith(
-          expect.stringContaining('will not be labeled new'),
-        )
+      const warningMessage = expect.stringContaining('will not be labeled new')
+      expect(warning.mock.calls).toEqual(
+        state === 'existing' ? [] : [[warningMessage]],
+      )
     },
   )
 
@@ -454,12 +472,17 @@ describe('GitLab response fallbacks', () => {
   ])(
     'falls back when a ref is malformed or its commit is absent: %s',
     async (commitish) => {
-      const warning = vi.fn()
+      const warning = vi.fn<(message: string | Error) => void>()
       const fetch = vi.fn<typeof globalThis.fetch>(async () => json({}))
       const gitlab = new GitLabAdapter({
         token: 'gitlab-token',
         fetch,
-        logger: { debug: vi.fn(), info: vi.fn(), warning, error: vi.fn() },
+        logger: {
+          debug: vi.fn<(message: string) => void>(),
+          info: vi.fn<(message: string) => void>(),
+          warning,
+          error: vi.fn<(error: string | Error) => void>(),
+        },
       })
       await expect(
         gitlab.resolveCommitish({ repository, commitish }),
@@ -535,7 +558,7 @@ describe('GitLabAdapter', () => {
 
   it('uses normalized self-managed host, encoded project id, and private-token auth', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-      expect(String(input)).toContain(
+      expect(requestUrl(input)).toContain(
         'https://gitlab.example/api/v4/projects/group%2Fsubgroup%2Fproject/repository/compare',
       )
       expect(new Headers(init?.headers).get('private-token')).toBe(
@@ -600,7 +623,8 @@ describe('GitLabAdapter', () => {
     ).rejects.toThrow(expected)
   })
 
-  it('rejects comparison request timeouts', async () => {
+  it('rejects comparison request timeouts using only the transport deadline', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
     const timeoutFetch = vi.fn<typeof globalThis.fetch>(
       async (_input, init) =>
         new Promise<Response>((_resolve, reject) => {
@@ -611,9 +635,15 @@ describe('GitLabAdapter', () => {
           })
         }),
     )
-    await expect(
-      adapter(timeoutFetch, { timeoutMs: 1 }).findChanges(request()),
-    ).rejects.toThrow('timed out after 1ms')
+    try {
+      await expect(
+        adapter(timeoutFetch, { timeoutMs: 1 }).findChanges(request()),
+      ).rejects.toThrow('timed out after 1ms')
+      expect(timeout.mock.calls).toEqual([[1]])
+      expect(timeoutFetch).toHaveBeenCalledOnce()
+    } finally {
+      timeout.mockRestore()
+    }
   })
 
   it('rejects comparisons without a complete commits array', async () => {
@@ -692,7 +722,7 @@ describe('GitLabAdapter', () => {
   )
 
   it('continues merge-request discovery when only comparison diffs timed out', async () => {
-    const debug = vi.fn()
+    const debug = vi.fn<(message: string) => void>()
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const path = pathOf(input)
       if (path.includes('/repository/compare')) {
@@ -743,18 +773,34 @@ describe('GitLabAdapter', () => {
     expect(result.commits.map(({ oid }) => oid)).toEqual(['a', 'b', 'c'])
     expect(result.pullRequests.map(({ number }) => number)).toEqual([1, 2, 3])
     expect(
-      result.commits.map(
-        ({ associatedPullRequests }) => associatedPullRequests,
-      ),
+      result.commits.map(({ associationStatus, associatedPullRequests }) => ({
+        associationStatus,
+        associatedPullRequests,
+      })),
     ).toEqual([
-      undefined,
-      [{ number: 2, baseRepository: 'group/subgroup/project' }],
-      [
-        { number: 1, baseRepository: 'group/subgroup/project' },
-        { number: 2, baseRepository: 'group/subgroup/project' },
-        { number: 3, baseRepository: 'group/subgroup/project' },
-      ],
+      { associationStatus: 'unassociated', associatedPullRequests: [] },
+      {
+        associationStatus: 'associated',
+        associatedPullRequests: [
+          { number: 2, baseRepository: 'group/subgroup/project' },
+        ],
+      },
+      {
+        associationStatus: 'associated',
+        associatedPullRequests: [
+          { number: 1, baseRepository: 'group/subgroup/project' },
+          { number: 2, baseRepository: 'group/subgroup/project' },
+          { number: 3, baseRepository: 'group/subgroup/project' },
+        ],
+      },
     ])
+    expect(result.commits[0]).toMatchObject({
+      url: 'https://gitlab.example/group/subgroup/project/-/commit/a',
+      authoredAt: '2026-01-01',
+      committedAt: '2026-01-01',
+      author: { name: 'Commit Person', email: 'a@example.com' },
+    })
+    expect(result.commits[1]?.authors).toBeUndefined()
     expect(result.pullRequests[0]).toMatchObject({
       body: 'body 1',
       url: expect.stringContaining('/merge_requests/1'),
@@ -764,13 +810,43 @@ describe('GitLabAdapter', () => {
     })
   })
 
+  it('keeps non-renderable merge requests as commit association evidence', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const path = pathOf(input)
+      if (path.includes('/repository/compare')) {
+        return json({
+          compare_timeout: false,
+          commits: [commit('a', '2026-01-01')],
+        })
+      }
+      if (path.includes('/commits/a/merge_requests')) {
+        return json([
+          mergeRequest(1),
+          mergeRequest(2, { state: 'opened', merged_at: null }),
+        ])
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const result = await adapter(fetch).findChanges(request())
+
+    expect(result.pullRequests.map(({ number }) => number)).toEqual([1])
+    expect(result.commits[0]).toMatchObject({
+      associationStatus: 'associated',
+      associatedPullRequests: [
+        { number: 1, baseRepository: 'group/subgroup/project' },
+        { number: 2, baseRepository: 'group/subgroup/project' },
+      ],
+    })
+  })
+
   it("paginates associated merge requests above GitLab's 100-item page cap", async () => {
     const mergeRequests = Array.from({ length: 150 }, (_, index) =>
       mergeRequest(index + 1),
     )
     const pages: number[] = []
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const url = new URL(String(input))
+      const url = new URL(requestUrl(input))
       if (url.pathname.includes('/repository/compare')) {
         return json({
           compare_timeout: false,
@@ -778,7 +854,6 @@ describe('GitLabAdapter', () => {
         })
       }
       if (url.pathname.includes('/commits/a/merge_requests')) {
-        expect(url.searchParams.get('per_page')).toBe('100')
         const page = Number(url.searchParams.get('page'))
         pages.push(page)
         return json(
@@ -790,7 +865,7 @@ describe('GitLabAdapter', () => {
           },
         )
       }
-      throw new Error(`Unexpected ${url}`)
+      throw new Error(`Unexpected ${url.href}`)
     })
 
     const result = await adapter(fetch, {
@@ -800,6 +875,14 @@ describe('GitLabAdapter', () => {
 
     expect(result.pullRequests).toHaveLength(150)
     expect(pages).toEqual([1, 2])
+
+    const verifiedRequests1 = fetch.mock.calls
+      .map(([input]) => new URL(requestUrl(input)))
+      .filter((url) => url.pathname.includes('/commits/a/merge_requests'))
+    expect(verifiedRequests1).not.toHaveLength(0)
+    for (const url of verifiedRequests1) {
+      expect(url.searchParams.get('per_page')).toBe('100')
+    }
   })
 
   it('loads bounded changed files and rejects advertised incompleteness', async () => {
@@ -862,7 +945,7 @@ describe('GitLabAdapter', () => {
   )
 
   it('uses GitLab first_contribution without confusing display names for usernames', async () => {
-    const warning = vi.fn()
+    const warning = vi.fn<(message: string | Error) => void>()
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const path = pathOf(input)
       if (path.includes('/repository/compare')) {
@@ -894,11 +977,11 @@ describe('GitLabAdapter', () => {
       logger: { debug() {}, info() {}, error() {}, warning },
     }).findChanges(request({ includeNewContributors: true }))
     expect(result.newContributorLogins).toEqual(new Set(['actual-user']))
-    expect(result.commits[0]?.author).toEqual({ name: 'shared-name' })
-    expect(result.commits[0]?.authors).toContainEqual({
-      login: 'actual-user',
-      type: undefined,
+    expect(result.commits[0]?.author).toEqual({
+      name: 'shared-name',
+      email: 'a@example.com',
     })
+    expect(result.commits[0]?.authors).toBeUndefined()
     expect(warning).not.toHaveBeenCalled()
   })
 
@@ -963,7 +1046,7 @@ describe('GitLabAdapter', () => {
   ])(
     'uses the correct retry delay for a $name Retry-After header',
     async ({ headers, expectedWait }) => {
-      const debug = vi.fn()
+      const debug = vi.fn<(message: string) => void>()
       const fetch = vi
         .fn<typeof globalThis.fetch>()
         .mockResolvedValueOnce(
@@ -1069,7 +1152,7 @@ describe('GitLabAdapter', () => {
   })
 
   it('resolves branches, GitLab MR refs, tags, and gracefully falls back', async () => {
-    const warning = vi.fn()
+    const warning = vi.fn<(message: string | Error) => void>()
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const path = pathOf(input)
       if (path.includes('/merge_requests/7')) {
@@ -1147,7 +1230,7 @@ describe('GitLabAdapter', () => {
     const bodies: unknown[] = []
     const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
       methods.push(init?.method ?? 'GET')
-      if (init?.body) bodies.push(JSON.parse(String(init.body)))
+      if (init?.body) bodies.push(JSON.parse(requestBody(init)))
       const isWrite = init?.method === 'POST' || init?.method === 'PUT'
       const tag = init?.method === 'POST' ? 'v2' : 'v1'
       const release = {

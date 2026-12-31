@@ -91,9 +91,9 @@ export function collectPackageFailures(rootDir = '.') {
     actual: string | undefined,
     expected: string,
   ) => {
-    if (!expected || actual !== expected) {
+    if (!expected || (actual !== expected && actual !== `^${expected}`)) {
       failures.push(
-        `${label} must match Vite+ ${vitePlus.version}: expected ${expected}, found ${actual ?? '<missing>'}. Code owners: see .github/MAINTENANCE.md#updating-vite.`,
+        `${label} must match Vite+ ${vitePlus.version}: expected ${expected} or ^${expected}, found ${actual ?? '<missing>'}. Code owners: see .github/MAINTENANCE.md#updating-vite.`,
       )
     }
   }

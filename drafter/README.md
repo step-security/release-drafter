@@ -7,7 +7,7 @@ action. The repository root runs the same action.
 
 ```yaml
 steps:
-  - uses: step-security/release-drafter@v7
+  - uses: step-security/release-drafter@v8
   # This entrypoint is equivalent to the repository root.
-  - uses: step-security/release-drafter/drafter@v7
+  - uses: step-security/release-drafter/drafter@v8
 ```

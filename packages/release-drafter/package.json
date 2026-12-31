@@ -1,6 +1,6 @@
 {
   "name": "release-drafter",
-  "version": "7.11.0",
+  "version": "8.0.0",
   "description": "Programmatic API and command-line interface for Release Drafter.",
   "type": "module",
   "homepage": "https://github.com/step-security/release-drafter",
@@ -18,7 +18,7 @@
     "release-automation"
   ],
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.16.0"
   },
   "files": [
     "dist",
@@ -39,13 +39,11 @@
     }
   },
   "scripts": {
-    "build": "vite build --config ../../vite.workspace.config.ts && node ../../src/scripts/third-party-notices.ts",
     "prepack": "node ../../src/scripts/third-party-notices.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test:run": "vitest run --config ../../vite.workspace.config.ts"
+    "test:run": "vp test run"
   },
   "dependencies": {
-    "@gitbeaker/rest": "43.8.0",
+    "@gitbeaker/rest": "44.1.10",
     "@octokit/core": "^7.0.8",
     "@octokit/plugin-paginate-graphql": "^6.0.0",
     "@octokit/plugin-paginate-rest": "^16.0.0",
@@ -59,7 +57,7 @@
     "@release-drafter/gitea-adapter": "*",
     "@release-drafter/github-adapter": "*",
     "@release-drafter/gitlab-adapter": "*",
-    "vitest": "^5.1.0"
+    "vite-plus": "1.10.0"
   },
   "license": "ISC",
   "publishConfig": {

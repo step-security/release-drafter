@@ -1029,32 +1029,3 @@ It passes the action token and the runtime
 GitHub adapter. If the GitHub Enterprise Server instance supports the required
 REST and GraphQL APIs, the same workflow can target it without
 `github.com`-specific configuration.
-
-## Adopters
-
-A non-exhaustive list of the projects and organizations using Release Drafter
-lives in [ADOPTERS.md](ADOPTERS.md). If you use Release Drafter, please add
-yourself.
-
-## Contributing
-
-See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for contribution instructions.
-First-time and returning contributors must complete
-[human self-review](docs/CONTRIBUTING.md#human-review-before-submission) before
-publishing their changes. Use the pull request checklist to confirm policy
-agreement and self-review; no separate bot acknowledgement comment is required.
-
-After installing dependencies, run `vp hooks enable` once per clone to enable
-pre-commit checks. With the local CLI, use `npm exec -- vp hooks enable`.
-
-Maintainers: see [Releasing](docs/CONTRIBUTING.md#releasing) for the release PR
-flow and its protected GitHub and npm environments.
-
-> [!IMPORTANT]
->
-> Before pushing, run `vp run ci` to check formatting, lint, type-check, test, and
-> regenerate all build artifacts. Lint warnings fail the checks. The CI pipeline
-> enforces that no uncommitted changes remain after these steps.
-
-For help, open
-[a GitHub issue](https://github.com/step-security/release-drafter/issues/new).
